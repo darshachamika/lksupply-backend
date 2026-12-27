@@ -45,7 +45,7 @@ public class SecurityConfig {
                     }
                     auth
                         .requestMatchers("/api/auth/**", "/api/reports/**", "/api/marketplace/uploads/**").permitAll()
-                        .anyRequest().permitAll() // Using permitAll for ease of dev, change to .authenticated() for prod
+                        .anyRequest().permitAll(); // Using permitAll for ease of dev, change to .authenticated() for prod
                 });
 
         http.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

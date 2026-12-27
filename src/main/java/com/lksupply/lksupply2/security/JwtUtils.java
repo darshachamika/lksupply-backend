@@ -20,6 +20,9 @@ public class JwtUtils {
     @Value("${app.jwtExpirationMs}")
     private int jwtExpirationMs;
 
+    @Value("${app.hosted:true}")
+    private boolean secureCookie;
+
     private final String jwtCookie = "lksupply_jwt";
 
     public ResponseCookie generateJwtCookie(String username, String role) {
@@ -34,12 +37,12 @@ public class JwtUtils {
         return ResponseCookie.from(jwtCookie, jwt)
                 .path("/")
                 .maxAge(24 * 60 * 60)
-                .httpOnly(true) // Backend only (Secure)
+                .httpOnly(true).secure(secureCookie).sameSite("Strict")
                 .build();
     }
 
     public ResponseCookie getCleanJwtCookie() {
-        return ResponseCookie.from(jwtCookie, null).path("/").build();
+        return ResponseCookie.from(jwtCookie, "").path("/").secure(secureCookie).httpOnly(true).sameSite("Strict").maxAge(0).build();
     }
 
     public String getJwtFromCookies(HttpServletRequest request) {

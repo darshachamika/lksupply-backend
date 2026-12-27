@@ -24,12 +24,11 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) {
-        if (!hosted) http.csrf(AbstractHttpConfigurer::disable);
-        else http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/login"));
+        http.csrf(csrf -> csrf.csrfTokenRepository(new org.springframework.security.web.csrf.CookieCsrfTokenRepository()));
         http
                 .cors(cors -> cors.configurationSource(request -> {
                     CorsConfiguration config = new CorsConfiguration();
-                    config.setAllowedOrigins(List.of("http://localhost:5173"));
+                    config.setAllowedOrigins(hosted ? List.of("https://national-food-supply-chain.vercel.app") : List.of("http://localhost:5173"));
                     config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
                     config.setAllowedHeaders(List.of("*"));
                     config.setAllowCredentials(true);
@@ -38,9 +37,10 @@ public class SecurityConfig {
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     if (hosted) {
-                        auth.requestMatchers("/health", "/api/auth/login").permitAll()
-                            .requestMatchers("/api/auth/register").denyAll()
-                            .anyRequest().authenticated();
+                        auth.requestMatchers("/health", "/api/auth/login", "/api/auth/register", "/api/auth/csrf", "/api/auth/logout").permitAll()
+                            .requestMatchers("/api/auth/me", "/api/auth/password").authenticated()
+                            .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/marketplace", "/api/marketplace/uploads/**").authenticated()
+                            .anyRequest().hasAnyRole("MANAGER","ADMIN");
                         return;
                     }
                     auth

@@ -13,24 +13,51 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class AuthController {
 
     @Autowired private UserRepository userRepo;
     @Autowired private JwtUtils jwtUtils;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
+    @GetMapping("/csrf")
+    public Map<String,String> csrf(org.springframework.security.web.csrf.CsrfToken token) {
+        return Map.of("token", token.getToken(), "header", token.getHeaderName());
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<?> me(java.security.Principal principal) {
+        if (principal == null) return ResponseEntity.status(401).build();
+        User user = userRepo.findByUsername(principal.getName()).orElse(null);
+        if (user == null) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok(Map.of("name", user.getUsername(), "username", user.getUsername(), "role", user.getRole()));
+    }
+
+    private boolean valid(String password) {
+        return password != null && password.length() >= 10 && password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72;
+    }
+
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody User user) {
-        if (userRepo.findByUsername(user.getUsername()).isPresent()) return ResponseEntity.badRequest().body("Username taken");
-        user.setPassword(encoder.encode(user.getPassword()));
-        userRepo.save(user);
-        return ResponseEntity.ok("User registered");
+    public ResponseEntity<?> register(@RequestBody Map<String,String> data) {
+        String name = data.get("username"), password = data.get("password");
+        if (name == null || !name.matches("[A-Za-z0-9._-]{3,32}") || !valid(password))
+            return ResponseEntity.badRequest().body("Invalid username or password format");
+        User user = new User();
+        user.setUsername(name);
+        user.setRole("PUBLIC");
+        user.setPassword(encoder.encode(password));
+        try {
+            userRepo.saveAndFlush(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
+            return ResponseEntity.status(409).body("Username unavailable");
+        }
+        return ResponseEntity.status(201).build();
     }
 
     @PutMapping("/password")
     public ResponseEntity<?> changePassword(@RequestBody Map<String, String> request) {
-        String username = request.get("username"); // Passed from frontend
+        java.security.Principal principal = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (principal == null || !valid(request.get("newPassword")) || request.get("oldPassword") == null) return ResponseEntity.badRequest().build();
+        String username = principal.getName();
         String oldPwd = request.get("oldPassword");
         String newPwd = request.get("newPassword");
 
@@ -54,6 +81,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> data) {
+        if (data.get("username") == null || data.get("password") == null || data.get("password").getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) return ResponseEntity.status(401).build();
         User user = userRepo.findByUsername(data.get("username")).orElse(null);
         if (user != null && encoder.matches(data.get("password"), user.getPassword())) {
             ResponseCookie jwtCookie = jwtUtils.generateJwtCookie(user.getUsername(), user.getRole());
